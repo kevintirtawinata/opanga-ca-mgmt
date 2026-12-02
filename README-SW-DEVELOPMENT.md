@@ -174,3 +174,21 @@ The script writes these keys to `.env` (you can also edit them by hand, then
 - Logins still check the user's Jira token afterwards, as before.
 - Reset links are not in backups, and a restore clears them.
 - Upgrading to v1.8.0 logs everyone out once (the session cookie now includes a password fingerprint).
+
+## 8. Failed-login lockout
+
+Wrong passwords in a row raise an account's lock level:
+
+| Wrong passwords | Result |
+|---|---|
+| 3 | Locked for 15 minutes |
+| 3 more | Locked for 1 hour |
+| 3 more | Locked until the password is reset |
+
+- While locked, even the right password is refused. The login page says how long is left.
+- A successful login sets the count and level back to zero; so does a password reset.
+- Each lock e-mails the user (when SMTP is set up), with the forgot-password link.
+- Unknown e-mails get the same messages, so the page does not reveal which accounts exist.
+- Managers see "Locked …" on *Manager → User Roles* and can **Unlock** at any level.
+- If the only manager is locked out:
+  `docker exec ca-management node scripts/unlock-user.js name@opanga.com`

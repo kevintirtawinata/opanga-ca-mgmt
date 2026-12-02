@@ -35,6 +35,11 @@ const PUBLIC_BASE_URL = (process.env.PUBLIC_BASE_URL || "").trim().replace(/\/+$
 const PASSWORD_RESET_TTL_MINUTES = Math.min(Math.max(Number(process.env.PASSWORD_RESET_TTL_MINUTES) || 30, 5), 1440);
 const PASSWORD_RESET_COOLDOWN_SECONDS = 60;
 const PASSWORD_MIN_LENGTH = 8;
+// Login lockout: every LOGIN_MAX_ATTEMPTS wrong passwords in a row raise the lock level.
+// Level 1 locks for 15 minutes, level 2 for 1 hour, level 3 until the password is reset.
+const LOGIN_MAX_ATTEMPTS = 3;
+const LOGIN_LOCK_MINUTES = [15, 60];
+const LOGIN_LOCK_RESET_LEVEL = LOGIN_LOCK_MINUTES.length + 1;
 const JIRA_SEARCH_URL = "https://opanga.atlassian.net/rest/api/3/search/jql";
 const JIRA_MYSELF_URL = "https://opanga.atlassian.net/rest/api/3/myself";
 const JIRA_CUSTOMER_JQL = "project = OPG";
@@ -212,6 +217,9 @@ function ensureSchema() {
   ensureColumn(db, "users", "jira_email", "TEXT NOT NULL DEFAULT ''");
   ensureColumn(db, "users", "jira_api_token", "TEXT NOT NULL DEFAULT ''");
   ensureColumn(db, "users", "default_timezone", "TEXT NOT NULL DEFAULT 'UTC'");
+  ensureColumn(db, "users", "failed_login_count", "INTEGER NOT NULL DEFAULT 0");
+  ensureColumn(db, "users", "lockout_level", "INTEGER NOT NULL DEFAULT 0");
+  ensureColumn(db, "users", "locked_until", "TEXT");
   ensureColumn(db, "customers", "jira_issue_key", "TEXT");
   ensureColumn(db, "customers", "jira_status", "TEXT");
   db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_customers_jira_issue_key ON customers(jira_issue_key) WHERE jira_issue_key IS NOT NULL AND jira_issue_key != ''");
@@ -1452,6 +1460,71 @@ function noReferrer(req, res, next) {
   next();
 }
 
+// ---------- Login lockout ----------
+
+// Unknown e-mails get the same counting in memory, so lock messages do not reveal which accounts exist.
+const unknownLoginState = new Map();
+
+function minutesUntil(iso) {
+  return Math.max(1, Math.ceil((Date.parse(iso) - Date.now()) / 60000));
+}
+
+function getLockStatus(state) {
+  const level = Number(state.lockout_level) || 0;
+  if (level >= LOGIN_LOCK_RESET_LEVEL) return { locked: true, needsReset: true };
+  if (state.locked_until && Date.parse(state.locked_until) > Date.now()) {
+    return { locked: true, needsReset: false, minutes: minutesUntil(state.locked_until), until: state.locked_until };
+  }
+  return { locked: false };
+}
+
+function lockMessage(status) {
+  if (status.needsReset) {
+    return "This account is locked after too many failed logins. Use \"Forgot password?\" to set a new password, or ask a CA Management manager.";
+  }
+  return `Too many failed logins. Try again in ${status.minutes} minute${status.minutes === 1 ? "" : "s"}, or use "Forgot password?".`;
+}
+
+// Applies one failed attempt to a state object and returns what happened.
+function registerFailedLogin(state) {
+  const count = (Number(state.failed_login_count) || 0) + 1;
+  let level = Number(state.lockout_level) || 0;
+  if (count < LOGIN_MAX_ATTEMPTS) {
+    return { failed_login_count: count, lockout_level: level, locked_until: null, justLocked: false, attemptsLeft: LOGIN_MAX_ATTEMPTS - count };
+  }
+  level = Math.min(level + 1, LOGIN_LOCK_RESET_LEVEL);
+  const lockedUntil = level < LOGIN_LOCK_RESET_LEVEL ? isoAfterMinutes(LOGIN_LOCK_MINUTES[level - 1]) : null;
+  return { failed_login_count: 0, lockout_level: level, locked_until: lockedUntil, justLocked: true, attemptsLeft: 0 };
+}
+
+function saveLoginState(db, userId, next) {
+  db.prepare("UPDATE users SET failed_login_count = ?, lockout_level = ?, locked_until = ? WHERE id = ?")
+    .run(next.failed_login_count, next.lockout_level, next.locked_until, userId);
+}
+
+function clearLoginLock(db, userId) {
+  db.prepare("UPDATE users SET failed_login_count = 0, lockout_level = 0, locked_until = NULL WHERE id = ?").run(userId);
+}
+
+function describeLock(row) {
+  const status = getLockStatus(row);
+  if (!status.locked) return "";
+  return status.needsReset ? "Locked: password reset needed" : `Locked for ${status.minutes} min`;
+}
+
+function sendLockNotice(user, next, ip) {
+  if (!isMailConfigured() || !getUserEmail(user)) return;
+  const what = next.lockout_level >= LOGIN_LOCK_RESET_LEVEL
+    ? "It stays locked until the password is reset."
+    : `It is locked until ${next.locked_until} UTC (${LOGIN_LOCK_MINUTES[next.lockout_level - 1]} minutes).`;
+  const resetLine = isPasswordResetEnabled() ? `To set a new password, open ${PUBLIC_BASE_URL}/forgot-password` : "Ask a CA Management manager if you need help.";
+  sendMail({
+    to: getUserEmail(user),
+    subject: "CA Management: account locked after failed logins",
+    text: `Hello ${user.username},\n\nYour CA Management account was locked after ${LOGIN_MAX_ATTEMPTS} wrong passwords in a row (last attempt from ${ip || "unknown address"}). ${what}\n\n${resetLine}\n\nIf these attempts were not you, tell a CA Management manager.`,
+  }).catch((err) => console.error(`Lock notice to user ${user.id} failed: ${err.message}`));
+}
+
 app.use(withFlash);
 app.use(attachUser);
 app.use((req, res, next) => {
@@ -1473,12 +1546,47 @@ app.get("/login", (req, res) => {
 app.post("/login", async (req, res) => {
   const email = (req.body.email || "").trim().toLowerCase();
   const db = getDb();
-  const user = db.prepare("SELECT * FROM users WHERE LOWER(username) = ? OR LOWER(jira_email) = ?").get(email, email);
-  db.close();
-  if (!user || hashPassword(req.body.password || "", user.password_salt) !== user.password_hash) {
-    res.status(401).render("login", { title: "Login", error: "Invalid email or password." });
+  const user = email ? db.prepare("SELECT * FROM users WHERE LOWER(username) = ? OR LOWER(jira_email) = ?").get(email, email) : null;
+  const ip = getClientIp(req);
+  if (!user) {
+    db.close();
+    const state = unknownLoginState.get(email) || {};
+    const status = getLockStatus(state);
+    if (status.locked) {
+      res.status(429).render("login", { title: "Login", error: lockMessage(status) });
+      return;
+    }
+    const next = registerFailedLogin(state);
+    if (unknownLoginState.size > 10000) unknownLoginState.clear();
+    unknownLoginState.set(email, next);
+    res.status(next.justLocked ? 429 : 401).render("login", {
+      title: "Login",
+      error: next.justLocked ? lockMessage(getLockStatus(next)) : `Invalid email or password. ${next.attemptsLeft} attempt${next.attemptsLeft === 1 ? "" : "s"} left before the account is locked.`,
+    });
     return;
   }
+  const lockStatus = getLockStatus(user);
+  if (lockStatus.locked) {
+    db.close();
+    res.status(429).render("login", { title: "Login", error: lockMessage(lockStatus) });
+    return;
+  }
+  if (hashPassword(req.body.password || "", user.password_salt) !== user.password_hash) {
+    const next = registerFailedLogin(user);
+    saveLoginState(db, user.id, next);
+    db.close();
+    if (next.justLocked) {
+      console.log(`User ${user.id} locked (level ${next.lockout_level}) after failed logins from ${ip}`);
+      sendLockNotice(user, next, ip);
+    }
+    res.status(next.justLocked ? 429 : 401).render("login", {
+      title: "Login",
+      error: next.justLocked ? lockMessage(getLockStatus(next)) : `Invalid email or password. ${next.attemptsLeft} attempt${next.attemptsLeft === 1 ? "" : "s"} left before the account is locked.`,
+    });
+    return;
+  }
+  clearLoginLock(db, user.id);
+  db.close();
 
   try {
     const jiraCredentialsAreValid = await validateJiraCredentials(user);
@@ -1578,7 +1686,7 @@ app.post("/reset-password", noReferrer, async (req, res) => {
   const now = utcNow();
   db.exec("BEGIN");
   try {
-    db.prepare("UPDATE users SET password_salt = ?, password_hash = ? WHERE id = ?").run(salt, hashPassword(password, salt), reset.user_id);
+    db.prepare("UPDATE users SET password_salt = ?, password_hash = ?, failed_login_count = 0, lockout_level = 0, locked_until = NULL WHERE id = ?").run(salt, hashPassword(password, salt), reset.user_id);
     db.prepare("UPDATE password_resets SET used_at = ? WHERE user_id = ? AND used_at IS NULL").run(now, reset.user_id);
     db.exec("COMMIT");
   } catch (err) {
@@ -2398,10 +2506,10 @@ app.get("/manager/customer-ca-keys/manual/download", requireManager, (req, res) 
 app.get("/manager/users", requireManager, (req, res) => {
   const db = getDb();
   const users = db.prepare(`
-    SELECT id, username, role, jira_email, created_at
+    SELECT id, username, role, jira_email, created_at, failed_login_count, lockout_level, locked_until
     FROM users
     ORDER BY CASE WHEN role = 'manager' THEN 0 ELSE 1 END, username COLLATE NOCASE ASC
-  `).all();
+  `).all().map((row) => ({ ...row, lockLabel: describeLock(row) }));
   db.close();
   res.render("manager_users", {
     title: "User Roles",
@@ -2409,6 +2517,21 @@ app.get("/manager/users", requireManager, (req, res) => {
     passwordResetEnabled: isPasswordResetEnabled(),
     passwordResetTtlMinutes: PASSWORD_RESET_TTL_MINUTES,
   });
+});
+
+app.post("/manager/users/:id/unlock", requireManager, (req, res) => {
+  const userId = Number(req.params.id);
+  const db = getDb();
+  const user = Number.isInteger(userId) ? db.prepare("SELECT id, username FROM users WHERE id = ?").get(userId) : null;
+  if (!user) {
+    db.close();
+    res.redirect(makeFlashRedirect("/manager/users", "User not found."));
+    return;
+  }
+  clearLoginLock(db, user.id);
+  db.close();
+  console.log(`User ${user.id} unlocked by manager ${req.user.id}`);
+  res.redirect(makeFlashRedirect("/manager/users", `${user.username} unlocked.`));
 });
 
 app.post("/manager/users/:id/send-reset", requireManager, async (req, res) => {
@@ -2725,6 +2848,7 @@ module.exports = {
   buildBackupPayload,
   restoreBackupPayload,
   writeBackupFile,
+  clearLoginLock,
   sendMail,
   isMailConfigured,
   isPasswordResetEnabled,

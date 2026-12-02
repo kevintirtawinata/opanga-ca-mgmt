@@ -25,9 +25,14 @@
       <% users.forEach((account) => { %>
         <tr>
           <td><strong><%= account.username %></strong></td>
-          <td><span class="inline-chip"><%= account.role %></span></td>
+          <td><span class="inline-chip"><%= account.role %></span><% if (account.lockLabel) { %> <span class="inline-chip lock-chip"><%= account.lockLabel %></span><% } %></td>
           <td><%= account.created_at %></td>
           <td>
+            <% if (account.lockLabel) { %>
+              <form method="post" action="/manager/users/<%= account.id %>/unlock" class="inline-form">
+                <button type="submit">Unlock</button>
+              </form>
+            <% } %>
             <% if (passwordResetEnabled) { %>
               <form method="post" action="/manager/users/<%= account.id %>/send-reset" class="inline-form">
                 <button type="submit" class="secondary-button">Send reset link</button>
@@ -49,6 +54,7 @@
       <% }) %>
     </tbody>
   </table>
-  <p class="hint"><% if (passwordResetEnabled) { %>"Send reset link" e-mails the user a single-use link that expires in <%= passwordResetTtlMinutes %> minutes.<% } else { %>Password reset by e-mail is off. Run deploy/configure-smtp.sh on the server to turn it on.<% } %></p>
+  <p class="hint"><% if (passwordResetEnabled) { %>"Send reset link" e-mails the user a single-use link that expires in <%= passwordResetTtlMinutes %> minutes.<% } else { %>Password reset by e-mail is off. Run deploy/configure-smtp.sh on the server to turn it on.<% } %>
+  Wrong passwords: 3 in a row lock the account for 15 minutes, 3 more for 1 hour, 3 more until the password is reset. "Unlock" clears the lock at any level.</p>
 </section>
 <%- include("partials/footer") %>

@@ -620,3 +620,8 @@ label span {
         padding: 6px 0;
     }
 }
+
+.lock-chip {
+    background: rgba(185, 28, 28, 0.1);
+    color: var(--danger);
+}
