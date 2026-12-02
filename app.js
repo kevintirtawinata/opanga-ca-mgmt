@@ -2127,7 +2127,7 @@ app.get("/certificates/all", requireAuth, (req, res) => {
 });
 
 const CERTIFICATE_VALIDITY_FILTERS = [
-  { value: "", label: "All certificates" },
+  { value: "all", label: "All certificates" },
   { value: "valid", label: "Valid now" },
   { value: "not-valid", label: "Not valid" },
   { value: "expired", label: "Expired" },
@@ -2150,7 +2150,8 @@ app.get("/certificates/company", requireManager, (req, res) => {
   const requester = String(req.query.requester || "").trim().toLowerCase();
   const customerId = String(req.query.customer || "").trim();
   const validityParam = String(req.query.validity || "").trim();
-  const validity = CERTIFICATE_VALIDITY_FILTERS.some((option) => option.value === validityParam) ? validityParam : "";
+  // The page opens on certificates that are valid now; "all" shows everything.
+  const validity = CERTIFICATE_VALIDITY_FILTERS.some((option) => option.value === validityParam) ? validityParam : "valid";
   const db = getDb();
   const requesters = db.prepare(`
     SELECT DISTINCT u.username
