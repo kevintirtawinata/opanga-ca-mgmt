@@ -995,6 +995,18 @@ function isValidPrincipal(value) {
   return getPrincipalOptions().some((option) => option.value === value);
 }
 
+function getOpangaValidityOptions() {
+  return [
+    { value: 3, label: "3 days" },
+    { value: 7, label: "7 days" },
+    { value: 14, label: "14 days" },
+  ];
+}
+
+function isValidOpangaValidity(value) {
+  return getOpangaValidityOptions().some((option) => option.value === value);
+}
+
 function getOperatorValidityOptions() {
   return [
     { value: 90, label: "3 months" },
@@ -1666,6 +1678,7 @@ app.get("/dashboard", requireAuth, (req, res) => {
       recentRequests: decorateCertificateRows(recentRequests),
       recentCustomerRequests,
       principalOptions: getPrincipalOptions(),
+      opangaValidityOptions: getOpangaValidityOptions(),
       operatorValidityOptions: getOperatorValidityOptions(),
     });
     return;
@@ -1707,6 +1720,7 @@ app.get("/dashboard", requireAuth, (req, res) => {
     activeRequests: decorateCertificateRows(requests).filter((row) => row.active_now),
     customerRequests,
     principalOptions: getPrincipalOptions(),
+    opangaValidityOptions: getOpangaValidityOptions(),
     operatorValidityOptions: getOperatorValidityOptions(),
     timezoneOptions: getTimezoneOptions(),
   });
@@ -1790,7 +1804,7 @@ app.get("/requests/new", requireAuth, (req, res) => {
     values: {
       certificate_principal: "opanga",
       valid_from_date: todayDateInput(),
-      validity_days: 1,
+      validity_days: 3,
       operator_validity_days: 90,
       timezone: normalizeTimezonePreference(account?.default_timezone),
       emergency_request: false,
@@ -1801,6 +1815,7 @@ app.get("/requests/new", requireAuth, (req, res) => {
     customers,
     savedKeys,
     principalOptions: getPrincipalOptions(),
+    opangaValidityOptions: getOpangaValidityOptions(),
     operatorValidityOptions: getOperatorValidityOptions(),
     timezoneOptions: getTimezoneOptions(),
   });
@@ -1834,6 +1849,7 @@ app.post("/requests/new", requireAuth, (req, res) => {
       customers,
       savedKeys,
       principalOptions: getPrincipalOptions(),
+      opangaValidityOptions: getOpangaValidityOptions(),
       operatorValidityOptions: getOperatorValidityOptions(),
       timezoneOptions: getTimezoneOptions(),
     });
@@ -1844,8 +1860,8 @@ app.post("/requests/new", requireAuth, (req, res) => {
   if (!values.valid_from_date) return renderError("Please choose a validity start date.");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(values.valid_from_date)) return renderError("Please choose a valid start date.");
   if (values.certificate_principal === "opanga") {
-    if (!Number.isInteger(values.validity_days) || values.validity_days < 1 || values.validity_days > 365) {
-      return renderError("For opanga, validity length must be between 1 and 365 days.");
+    if (!isValidOpangaValidity(values.validity_days)) {
+      return renderError("For opanga, choose 3 days, 7 days, or 14 days.");
     }
   } else {
     values.validity_days = values.operator_validity_days;

@@ -49,7 +49,11 @@
         </label>
         <label id="opanga_validity_group">
           <span>opanga Validity Length</span>
-          <input type="number" min="1" max="365" name="validity_days" value="<%= values.validity_days || 1 %>" />
+          <select name="validity_days">
+            <% opangaValidityOptions.forEach((option) => { %>
+              <option value="<%= option.value %>" <%= Number(values.validity_days || 3) === option.value ? "selected" : "" %>><%= option.label %></option>
+            <% }) %>
+          </select>
         </label>
         <label id="operator_validity_group">
           <span>opanga_operator Validity</span>
