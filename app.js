@@ -2126,9 +2126,31 @@ app.get("/certificates/all", requireAuth, (req, res) => {
   });
 });
 
+const CERTIFICATE_VALIDITY_FILTERS = [
+  { value: "", label: "All certificates" },
+  { value: "valid", label: "Valid now" },
+  { value: "not-valid", label: "Not valid" },
+  { value: "expired", label: "Expired" },
+  { value: "scheduled", label: "Scheduled (not started)" },
+  { value: "waiting", label: "Pending or rejected" },
+];
+
+function matchesValidityFilter(row, validity) {
+  switch (validity) {
+    case "valid": return row.certificate_state === "Valid";
+    case "not-valid": return row.certificate_state !== "Valid";
+    case "expired": return row.certificate_state === "Expired";
+    case "scheduled": return row.certificate_state === "Scheduled";
+    case "waiting": return row.certificate_state === "Waiting";
+    default: return true;
+  }
+}
+
 app.get("/certificates/company", requireManager, (req, res) => {
   const requester = String(req.query.requester || "").trim().toLowerCase();
   const customerId = String(req.query.customer || "").trim();
+  const validityParam = String(req.query.validity || "").trim();
+  const validity = CERTIFICATE_VALIDITY_FILTERS.some((option) => option.value === validityParam) ? validityParam : "";
   const db = getDb();
   const requesters = db.prepare(`
     SELECT DISTINCT u.username
@@ -2142,7 +2164,7 @@ app.get("/certificates/company", requireManager, (req, res) => {
     JOIN customers c ON c.id = r.customer_id
     ORDER BY c.name COLLATE NOCASE
   `).all();
-  const rows = getCompanyCertificateRows(db, requester, customerId);
+  const rows = getCompanyCertificateRows(db, requester, customerId).filter((row) => matchesValidityFilter(row, validity));
   db.close();
   res.render("certificate_list", {
     title: "All Certificates",
@@ -2151,7 +2173,7 @@ app.get("/certificates/company", requireManager, (req, res) => {
     rows,
     managerView: true,
     showLoginManual: false,
-    filters: { requester, customerId, requesters, customers },
+    filters: { requester, customerId, requesters, customers, validity, validityOptions: CERTIFICATE_VALIDITY_FILTERS },
   });
 });
 

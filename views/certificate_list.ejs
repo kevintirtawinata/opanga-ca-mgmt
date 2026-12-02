@@ -11,7 +11,7 @@
     <% } %>
   </div>
   <% if (filters) { %>
-    <form method="get" action="/certificates/company" class="filter-bar">
+    <form method="get" action="/certificates/company" class="filter-bar" id="certificate-filter">
       <label>
         <span>Requester</span>
         <select name="requester">
@@ -30,9 +30,31 @@
           <% }) %>
         </select>
       </label>
-      <button type="submit">Apply Filter</button>
-      <a href="/certificates/company" class="button-link secondary-button">Clear</a>
+      <label>
+        <span>Validity</span>
+        <select name="validity">
+          <% filters.validityOptions.forEach((option) => { %>
+            <option value="<%= option.value %>" <%= filters.validity === option.value ? "selected" : "" %>><%= option.label %></option>
+          <% }) %>
+        </select>
+      </label>
+      <noscript><button type="submit">Apply Filter</button></noscript>
+      <a href="/certificates/company" class="button-link secondary-button">Reset</a>
     </form>
+    <p class="hint"><%= rows.length %> certificate<%= rows.length === 1 ? "" : "s" %> shown.</p>
+    <script>
+      (function () {
+        var form = document.getElementById("certificate-filter");
+        if (!form) return;
+        form.querySelectorAll("select").forEach(function (select) {
+          select.addEventListener("change", function () {
+            // Leave empty choices out of the URL so links stay short.
+            form.querySelectorAll("select").forEach(function (s) { s.disabled = s.value === ""; });
+            form.submit();
+          });
+        });
+      })();
+    </script>
   <% } %>
   <%- include("partials/request_table", { rows, managerView }) %>
 </section>
