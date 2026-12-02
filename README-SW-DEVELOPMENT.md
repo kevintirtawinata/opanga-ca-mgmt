@@ -123,3 +123,54 @@ node --check app.js                         # quick syntax check
 
 Start version control with `git init && git add -A && git commit -m "CAmgmt clean rebuild"`.
 `.gitignore` already keeps keys, data, backups and image archives out.
+
+## 7. E-mail (Gmail SMTP) and password reset
+
+The app sends mail through Gmail SMTP (`smtp.gmail.com:465`, TLS). It is used for
+password-reset links: *Forgot password?* on the login page, and *Send reset link* on
+*Manager → User Roles*. With no SMTP settings, both stay off and the login page says
+to ask a manager.
+
+**Gmail account** (a dedicated mailbox such as `ca-management@opanga.com` is best):
+
+1. Turn on 2-Step Verification for the account.
+2. Create an app password at <https://myaccount.google.com/apppasswords> (16 letters).
+   Google Workspace admins may have to allow app passwords for the account.
+3. The server must reach `smtp.gmail.com` on TCP 465:
+   `timeout 5 bash -c '</dev/tcp/smtp.gmail.com/465' && echo open`
+
+**On the server** (`compose.yaml` from v1.8.0 or later):
+
+```bash
+cd /opt/ca-management
+./deploy/configure-smtp.sh                 # asks for the Gmail address, app password,
+                                           # public address (defaults to http://<server IP>:<HOST_PORT>)
+                                           # and link validity, saves .env (mode 600), restarts
+./deploy/configure-smtp.sh --show          # current settings, password masked
+./deploy/configure-smtp.sh --test you@opanga.com
+./deploy/configure-smtp.sh --disable       # clears SMTP_PASS and restarts
+```
+
+The script writes these keys to `.env` (you can also edit them by hand, then
+`docker compose up -d --no-build`):
+
+| Key | Meaning |
+|---|---|
+| `SMTP_HOST`, `SMTP_PORT` | `smtp.gmail.com`, `465` |
+| `SMTP_USER` | Gmail address that sends the mail |
+| `SMTP_PASS` | Google app password |
+| `SMTP_FROM` | From header, e.g. `'CA Management <ca-management@opanga.com>'` |
+| `PUBLIC_BASE_URL` | Start of the reset link, e.g. `http://10.20.30.40:8000`. Set explicitly; the app never builds links from the request's Host header |
+| `PASSWORD_RESET_TTL_MINUTES` | How long a link works, 5–1440, default 30 |
+
+**How a reset works**
+
+- A link is 32 random bytes; only its SHA-256 is stored (`password_resets` table).
+  It works once, expires after the TTL, and asking for a new one cancels the old one.
+- *Forgot password?* gives the same answer whether or not the e-mail exists, sends at most
+  one link per account per minute, and allows 5 requests per IP per 15 minutes.
+- The new password needs 8 or more characters. Saving it logs out every session of that
+  account and e-mails a "password was changed" notice.
+- Logins still check the user's Jira token afterwards, as before.
+- Reset links are not in backups, and a restore clears them.
+- Upgrading to v1.8.0 logs everyone out once (the session cookie now includes a password fingerprint).

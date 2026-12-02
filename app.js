@@ -4,6 +4,7 @@ const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 const { DatabaseSync } = require("node:sqlite");
 const express = require("express");
+const nodemailer = require("nodemailer");
 
 const app = express();
 
@@ -21,6 +22,19 @@ const JIRA_UPDATE_COOKIE = "ca_management_jira_update";
 const DEFAULT_USER_JIRA_EMAIL = process.env.DEFAULT_USER_JIRA_EMAIL || "";
 const DEFAULT_USER_JIRA_API_TOKEN = process.env.DEFAULT_USER_JIRA_API_TOKEN || "";
 const COOKIE_SECURE = /^(1|true|yes)$/i.test(process.env.COOKIE_SECURE || "");
+// Outgoing mail (Gmail SMTP by default). Configure on the server in .env; see deploy/configure-smtp.sh.
+const SMTP_HOST = process.env.SMTP_HOST || "smtp.gmail.com";
+const SMTP_PORT = Number(process.env.SMTP_PORT || 465);
+const SMTP_SECURE = process.env.SMTP_SECURE ? /^(1|true|yes)$/i.test(process.env.SMTP_SECURE) : SMTP_PORT === 465;
+const SMTP_USER = (process.env.SMTP_USER || "").trim();
+// Google shows app passwords as four groups of four letters; spaces are not part of the password.
+const SMTP_PASS = (process.env.SMTP_PASS || "").replace(/\s+/g, "");
+const SMTP_FROM = (process.env.SMTP_FROM || "").trim() || (SMTP_USER ? `CA Management <${SMTP_USER}>` : "");
+// Base of links in e-mails, e.g. http://10.20.30.40:8000. Never taken from the request's Host header.
+const PUBLIC_BASE_URL = (process.env.PUBLIC_BASE_URL || "").trim().replace(/\/+$/, "");
+const PASSWORD_RESET_TTL_MINUTES = Math.min(Math.max(Number(process.env.PASSWORD_RESET_TTL_MINUTES) || 30, 5), 1440);
+const PASSWORD_RESET_COOLDOWN_SECONDS = 60;
+const PASSWORD_MIN_LENGTH = 8;
 const JIRA_SEARCH_URL = "https://opanga.atlassian.net/rest/api/3/search/jql";
 const JIRA_MYSELF_URL = "https://opanga.atlassian.net/rest/api/3/myself";
 const JIRA_CUSTOMER_JQL = "project = OPG";
@@ -170,6 +184,17 @@ function ensureSchema() {
       created_at TEXT NOT NULL,
       FOREIGN KEY(user_id) REFERENCES users(id)
     );
+
+    CREATE TABLE IF NOT EXISTS password_resets (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL,
+      token_hash TEXT UNIQUE NOT NULL,
+      requested_by INTEGER,
+      requested_ip TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      used_at TEXT
+    );
   `);
 
   ensureColumn(db, "certificate_requests", "validity_days", "INTEGER NOT NULL DEFAULT 365");
@@ -191,6 +216,8 @@ function ensureSchema() {
   ensureColumn(db, "customers", "jira_status", "TEXT");
   db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_customers_jira_issue_key ON customers(jira_issue_key) WHERE jira_issue_key IS NOT NULL AND jira_issue_key != ''");
   db.exec("CREATE INDEX IF NOT EXISTS idx_user_ssh_keys_user_id ON user_ssh_keys(user_id)");
+  db.exec("CREATE INDEX IF NOT EXISTS idx_password_resets_user_id ON password_resets(user_id)");
+  db.exec("DELETE FROM password_resets WHERE expires_at < datetime('now', '-30 days')");
   backfillCertificateValidity(db);
   backfillCustomerCredentials(db);
   const userCount = db.prepare("SELECT COUNT(*) AS count FROM users").get().count || 0;
@@ -681,6 +708,7 @@ function restoreBackupPayload(backup) {
     db.exec("DELETE FROM user_ssh_keys");
     db.exec("DELETE FROM customers");
     db.exec("DELETE FROM users");
+    db.exec("DELETE FROM password_resets");
 
     const insertUser = db.prepare(`
       INSERT INTO users (id, username, password_salt, password_hash, role, jira_email, jira_api_token, default_timezone, created_at)
@@ -835,9 +863,14 @@ function parseCookies(cookieHeader = "") {
   return cookies;
 }
 
+// Ties a session to the password it was opened with: changing the password logs out every other session.
+function passwordFingerprint(passwordHash) {
+  return crypto.createHmac("sha256", getSecret()).update(`pw:${passwordHash || ""}`).digest("hex").slice(0, 16);
+}
+
 function makeSessionCookie(user) {
   const expiresAt = Math.floor(Date.now() / 1000) + 8 * 60 * 60;
-  const payload = `${user.id}|${user.role}|${expiresAt}`;
+  const payload = `${user.id}|${user.role}|${expiresAt}|${passwordFingerprint(user.password_hash)}`;
   const sig = crypto.createHmac("sha256", getSecret()).update(payload).digest("hex");
   return Buffer.from(`${payload}|${sig}`).toString("base64url");
 }
@@ -847,15 +880,17 @@ function readSession(req) {
   if (!token) return null;
   try {
     const raw = Buffer.from(token, "base64url").toString("utf8");
-    const [userId, role, expiresAt, sig] = raw.split("|");
-    const payload = `${userId}|${role}|${expiresAt}`;
+    const [userId, role, expiresAt, pwPrint, sig] = raw.split("|");
+    if (!sig) return null;
+    const payload = `${userId}|${role}|${expiresAt}|${pwPrint}`;
     const expected = crypto.createHmac("sha256", getSecret()).update(payload).digest("hex");
-    if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
+    if (sig.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
     if (Number(expiresAt) < Math.floor(Date.now() / 1000)) return null;
     const db = getDb();
-    const user = db.prepare("SELECT id, username, role FROM users WHERE id = ? AND role = ?").get(userId, role);
+    const user = db.prepare("SELECT id, username, role, password_hash FROM users WHERE id = ? AND role = ?").get(userId, role);
     db.close();
-    return user || null;
+    if (!user || passwordFingerprint(user.password_hash) !== pwPrint) return null;
+    return { id: user.id, username: user.username, role: user.role };
   } catch {
     return null;
   }
@@ -1288,6 +1323,135 @@ function buildCertificateFilename(row) {
   return `${parts.join("_")}.pub`;
 }
 
+// ---------- Outgoing mail and password reset ----------
+
+let mailTransport = null;
+
+function isMailConfigured() {
+  return Boolean(SMTP_HOST && SMTP_USER && SMTP_PASS);
+}
+
+function isValidPublicBaseUrl(value) {
+  try {
+    const url = new URL(value);
+    return (url.protocol === "http:" || url.protocol === "https:") && !url.search && !url.hash;
+  } catch {
+    return false;
+  }
+}
+
+function isPasswordResetEnabled() {
+  return isMailConfigured() && isValidPublicBaseUrl(PUBLIC_BASE_URL);
+}
+
+function getMailTransport() {
+  if (!mailTransport) {
+    mailTransport = nodemailer.createTransport({
+      host: SMTP_HOST,
+      port: SMTP_PORT,
+      secure: SMTP_SECURE,
+      requireTLS: !SMTP_SECURE,
+      auth: { user: SMTP_USER, pass: SMTP_PASS },
+      connectionTimeout: 15000,
+      greetingTimeout: 10000,
+      socketTimeout: 20000,
+    });
+  }
+  return mailTransport;
+}
+
+function setMailTransportForTests(transport) {
+  mailTransport = transport;
+}
+
+async function sendMail({ to, subject, text }) {
+  if (!isMailConfigured()) throw new Error("SMTP is not configured (set SMTP_USER and SMTP_PASS).");
+  return getMailTransport().sendMail({ from: SMTP_FROM, to, subject, text });
+}
+
+function hashResetToken(token) {
+  return crypto.createHash("sha256").update(String(token)).digest("hex");
+}
+
+function isoAfterMinutes(minutes) {
+  return new Date(Date.now() + minutes * 60 * 1000).toISOString().replace(/\.\d{3}Z$/, "Z");
+}
+
+function getClientIp(req) {
+  return (req.socket && req.socket.remoteAddress) || "";
+}
+
+function getUserEmail(user) {
+  return isValidEmail(user.username) ? user.username : (isValidEmail(user.jira_email) ? user.jira_email : "");
+}
+
+// Creates a single-use reset link; earlier unused links for the same user stop working.
+function createPasswordResetLink(db, user, requestedBy, ip) {
+  const token = crypto.randomBytes(32).toString("base64url");
+  const now = utcNow();
+  const expiresAt = isoAfterMinutes(PASSWORD_RESET_TTL_MINUTES);
+  db.prepare("UPDATE password_resets SET used_at = ? WHERE user_id = ? AND used_at IS NULL").run(now, user.id);
+  db.prepare(`
+    INSERT INTO password_resets (user_id, token_hash, requested_by, requested_ip, created_at, expires_at)
+    VALUES (?, ?, ?, ?, ?, ?)
+  `).run(user.id, hashResetToken(token), requestedBy || null, ip || "", now, expiresAt);
+  return { url: `${PUBLIC_BASE_URL}/reset-password?token=${encodeURIComponent(token)}`, expiresAt };
+}
+
+function recentResetExists(db, userId) {
+  const cutoff = new Date(Date.now() - PASSWORD_RESET_COOLDOWN_SECONDS * 1000).toISOString().replace(/\.\d{3}Z$/, "Z");
+  return Boolean(db.prepare("SELECT 1 FROM password_resets WHERE user_id = ? AND created_at > ?").get(userId, cutoff));
+}
+
+function getValidPasswordReset(db, token) {
+  if (!token || typeof token !== "string" || token.length > 200) return null;
+  return db.prepare(`
+    SELECT r.id, r.user_id, r.expires_at, u.username
+    FROM password_resets r JOIN users u ON u.id = r.user_id
+    WHERE r.token_hash = ? AND r.used_at IS NULL AND r.expires_at > ?
+  `).get(hashResetToken(token), utcNow()) || null;
+}
+
+async function sendPasswordResetEmail(user, link, byManager) {
+  const minutes = PASSWORD_RESET_TTL_MINUTES;
+  const lines = [
+    `Hello ${user.username},`,
+    "",
+    byManager
+      ? `A CA Management manager (${byManager}) asked for your password to be reset.`
+      : "Someone asked to reset the password for your CA Management account.",
+    "",
+    `Open this link to choose a new password. It works once and expires in ${minutes} minutes (at ${link.expiresAt} UTC):`,
+    "",
+    link.url,
+    "",
+    "If you did not ask for this, ignore this e-mail; your password stays the same.",
+  ];
+  await sendMail({ to: getUserEmail(user), subject: "CA Management: reset your password", text: lines.join("\n") });
+}
+
+// Simple in-memory limit for unauthenticated reset requests: 5 per IP per 15 minutes.
+const resetRequestLog = new Map();
+function allowResetRequest(ip) {
+  const now = Date.now();
+  const windowMs = 15 * 60 * 1000;
+  const recent = (resetRequestLog.get(ip) || []).filter((t) => now - t < windowMs);
+  if (recent.length >= 5) {
+    resetRequestLog.set(ip, recent);
+    return false;
+  }
+  recent.push(now);
+  resetRequestLog.set(ip, recent);
+  if (resetRequestLog.size > 10000) resetRequestLog.clear();
+  return true;
+}
+
+function noReferrer(req, res, next) {
+  res.setHeader("Referrer-Policy", "no-referrer");
+  res.setHeader("Cache-Control", "no-store");
+  next();
+}
+
 app.use(withFlash);
 app.use(attachUser);
 app.use((req, res, next) => {
@@ -1337,6 +1501,104 @@ app.post("/logout", (req, res) => {
   clearSession(res);
   clearJiraUpdateRequired(res);
   res.redirect("/login");
+});
+
+const FORGOT_PASSWORD_DONE = "If that email belongs to an account, a reset link has been sent. Check your inbox and spam folder.";
+
+app.get("/forgot-password", (req, res) => {
+  res.render("forgot_password", { title: "Forgot password", error: "", enabled: isPasswordResetEnabled() });
+});
+
+app.post("/forgot-password", async (req, res) => {
+  if (!isPasswordResetEnabled()) {
+    res.status(503).render("forgot_password", { title: "Forgot password", error: "", enabled: false });
+    return;
+  }
+  const email = (req.body.email || "").trim().toLowerCase();
+  const ip = getClientIp(req);
+  if (!allowResetRequest(ip)) {
+    res.status(429).render("forgot_password", { title: "Forgot password", error: "Too many reset requests. Try again in 15 minutes.", enabled: true });
+    return;
+  }
+  // Same answer whether or not the account exists, so this page cannot be used to find accounts.
+  const done = () => res.redirect(`/login?flash=${encodeURIComponent(FORGOT_PASSWORD_DONE)}`);
+  if (!isValidEmail(email)) {
+    done();
+    return;
+  }
+  const db = getDb();
+  const user = db.prepare("SELECT id, username, jira_email FROM users WHERE LOWER(username) = ? OR LOWER(jira_email) = ?").get(email, email);
+  if (!user || !getUserEmail(user) || recentResetExists(db, user.id)) {
+    db.close();
+    done();
+    return;
+  }
+  const link = createPasswordResetLink(db, user, null, ip);
+  db.close();
+  try {
+    await sendPasswordResetEmail(user, link, null);
+    console.log(`Password reset link sent to user ${user.id} (request from ${ip})`);
+  } catch (error) {
+    console.error(`Password reset e-mail to user ${user.id} failed: ${error.message}`);
+  }
+  done();
+});
+
+app.get("/reset-password", noReferrer, (req, res) => {
+  const token = String(req.query.token || "");
+  const db = getDb();
+  const reset = getValidPasswordReset(db, token);
+  db.close();
+  if (!reset) {
+    res.status(400).render("reset_password", { title: "Reset password", error: "This reset link is invalid, already used or expired. Ask for a new one.", token: "", account: null });
+    return;
+  }
+  res.render("reset_password", { title: "Reset password", error: "", token, account: reset.username });
+});
+
+app.post("/reset-password", noReferrer, async (req, res) => {
+  const token = String(req.body.token || "");
+  const password = String(req.body.password || "");
+  const db = getDb();
+  const reset = getValidPasswordReset(db, token);
+  if (!reset) {
+    db.close();
+    res.status(400).render("reset_password", { title: "Reset password", error: "This reset link is invalid, already used or expired. Ask for a new one.", token: "", account: null });
+    return;
+  }
+  let error = "";
+  if (password.length < PASSWORD_MIN_LENGTH) error = `Use at least ${PASSWORD_MIN_LENGTH} characters.`;
+  else if (password !== String(req.body.confirm_password || "")) error = "Password confirmation does not match.";
+  if (error) {
+    db.close();
+    res.status(400).render("reset_password", { title: "Reset password", error, token, account: reset.username });
+    return;
+  }
+  const salt = crypto.randomBytes(16).toString("hex");
+  const now = utcNow();
+  db.exec("BEGIN");
+  try {
+    db.prepare("UPDATE users SET password_salt = ?, password_hash = ? WHERE id = ?").run(salt, hashPassword(password, salt), reset.user_id);
+    db.prepare("UPDATE password_resets SET used_at = ? WHERE user_id = ? AND used_at IS NULL").run(now, reset.user_id);
+    db.exec("COMMIT");
+  } catch (err) {
+    db.exec("ROLLBACK");
+    db.close();
+    throw err;
+  }
+  const user = db.prepare("SELECT id, username, jira_email FROM users WHERE id = ?").get(reset.user_id);
+  db.close();
+  console.log(`Password reset completed for user ${reset.user_id} from ${getClientIp(req)}`);
+  clearSession(res);
+  clearJiraUpdateRequired(res);
+  if (user && getUserEmail(user)) {
+    sendMail({
+      to: getUserEmail(user),
+      subject: "CA Management: your password was changed",
+      text: `Hello ${user.username},\n\nThe password for your CA Management account was changed at ${now} UTC using a reset link. All other sessions were logged out.\n\nIf this was not you, tell a CA Management manager straight away.`,
+    }).catch((err) => console.error(`Password-changed notice to user ${user.id} failed: ${err.message}`));
+  }
+  res.redirect("/login?flash=Password+updated.+Log+in+with+your+new+password.");
 });
 
 app.get("/register", (req, res) => {
@@ -2144,7 +2406,34 @@ app.get("/manager/users", requireManager, (req, res) => {
   res.render("manager_users", {
     title: "User Roles",
     users,
+    passwordResetEnabled: isPasswordResetEnabled(),
+    passwordResetTtlMinutes: PASSWORD_RESET_TTL_MINUTES,
   });
+});
+
+app.post("/manager/users/:id/send-reset", requireManager, async (req, res) => {
+  const userId = Number(req.params.id);
+  if (!isPasswordResetEnabled()) {
+    res.redirect(makeFlashRedirect("/manager/users", "Password reset by e-mail is not configured on this server."));
+    return;
+  }
+  const db = getDb();
+  const user = Number.isInteger(userId) ? db.prepare("SELECT id, username, jira_email FROM users WHERE id = ?").get(userId) : null;
+  if (!user || !getUserEmail(user)) {
+    db.close();
+    res.redirect(makeFlashRedirect("/manager/users", "User not found or has no valid e-mail address."));
+    return;
+  }
+  const link = createPasswordResetLink(db, user, req.user.id, getClientIp(req));
+  db.close();
+  try {
+    await sendPasswordResetEmail(user, link, req.user.username);
+    console.log(`Password reset link for user ${user.id} sent by manager ${req.user.id}`);
+    res.redirect(makeFlashRedirect("/manager/users", `Reset link sent to ${getUserEmail(user)}.`));
+  } catch (error) {
+    console.error(`Password reset e-mail to user ${user.id} failed: ${error.message}`);
+    res.redirect(makeFlashRedirect("/manager/users", `Could not send the e-mail: ${error.message}`));
+  }
 });
 
 app.post("/manager/users/:id/promote", requireManager, (req, res) => {
@@ -2436,4 +2725,14 @@ module.exports = {
   buildBackupPayload,
   restoreBackupPayload,
   writeBackupFile,
+  sendMail,
+  isMailConfigured,
+  isPasswordResetEnabled,
+  setMailTransportForTests,
+  SMTP_HOST,
+  SMTP_PORT,
+  SMTP_USER,
+  SMTP_FROM,
+  PUBLIC_BASE_URL,
+  PASSWORD_RESET_TTL_MINUTES,
 };

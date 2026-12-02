@@ -19,3 +19,11 @@ services:
       # Optional: give the account "user" a default Jira login. Leave empty normally.
       DEFAULT_USER_JIRA_EMAIL: ${DEFAULT_USER_JIRA_EMAIL:-}
       DEFAULT_USER_JIRA_API_TOKEN: ${DEFAULT_USER_JIRA_API_TOKEN:-}
+      # Outgoing mail and password reset. Set with deploy/configure-smtp.sh.
+      SMTP_HOST: ${SMTP_HOST:-smtp.gmail.com}
+      SMTP_PORT: ${SMTP_PORT:-465}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
+      PASSWORD_RESET_TTL_MINUTES: ${PASSWORD_RESET_TTL_MINUTES:-30}

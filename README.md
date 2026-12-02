@@ -57,6 +57,10 @@ backup/      (runtime, git-ignored) backup JSON files
 | `BACKUP_DIR` | `./backup` | Backup output and pre-restore snapshots |
 | `COOKIE_SECURE` | `false` | Set `true` behind HTTPS |
 | `DEFAULT_USER_JIRA_EMAIL` / `DEFAULT_USER_JIRA_API_TOKEN` | empty | Optional Jira login for the account named `user` |
+| `SMTP_HOST` / `SMTP_PORT` | `smtp.gmail.com` / `465` | Outgoing mail server |
+| `SMTP_USER` / `SMTP_PASS` / `SMTP_FROM` | empty | Gmail address, app password, From header. Mail is off until set |
+| `PUBLIC_BASE_URL` | empty | Start of password-reset links, e.g. `http://10.20.30.40:8000` |
+| `PASSWORD_RESET_TTL_MINUTES` | `30` | Reset link validity (5–1440) |
 
 See **README-SW-DEVELOPMENT.md** for rebuild, deploy and migration steps.
 

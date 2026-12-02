@@ -28,6 +28,11 @@
           <td><span class="inline-chip"><%= account.role %></span></td>
           <td><%= account.created_at %></td>
           <td>
+            <% if (passwordResetEnabled) { %>
+              <form method="post" action="/manager/users/<%= account.id %>/send-reset" class="inline-form">
+                <button type="submit" class="secondary-button">Send reset link</button>
+              </form>
+            <% } %>
             <% if (account.role !== "manager") { %>
               <form method="post" action="/manager/users/<%= account.id %>/promote" class="inline-form">
                 <button type="submit">Promote to manager</button>
@@ -44,5 +49,6 @@
       <% }) %>
     </tbody>
   </table>
+  <p class="hint"><% if (passwordResetEnabled) { %>"Send reset link" e-mails the user a single-use link that expires in <%= passwordResetTtlMinutes %> minutes.<% } else { %>Password reset by e-mail is off. Run deploy/configure-smtp.sh on the server to turn it on.<% } %></p>
 </section>
 <%- include("partials/footer") %>
