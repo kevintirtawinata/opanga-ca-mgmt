@@ -1,0 +1,84 @@
+<table class="compact-table certificate-table">
+  <thead>
+    <tr>
+      <th>ID</th>
+      <% if (managerView) { %><th>Requester</th><% } %>
+      <th>Certificate</th>
+      <th>Validity</th>
+      <th>Purpose</th>
+      <th>File</th>
+      <% if (managerView) { %><th>Action</th><% } %>
+    </tr>
+  </thead>
+  <tbody>
+    <% if (!rows.length) { %>
+      <tr><td colspan="<%= managerView ? 7 : 6 %>" class="empty">No records yet.</td></tr>
+    <% } %>
+    <% rows.forEach((row) => { %>
+      <tr>
+        <td class="compact-id">#<%= row.id %></td>
+        <% if (managerView) { %>
+          <td>
+            <div class="cell-stack">
+              <strong><%= row.requester_name %></strong>
+              <span class="muted">Created <%= row.created_at %></span>
+            </div>
+          </td>
+        <% } %>
+        <td>
+          <div class="cell-stack">
+            <strong><%= row.customer_name %></strong>
+            <span><%= row.certificate_principal %></span>
+            <span class="mini-badges">
+              <span class="badge"><%= row.status %></span>
+              <span class="badge"><%= row.certificate_state %></span>
+              <% if (row.emergency_request) { %><span class="badge badge-alert">Emergency</span><% } %>
+            </span>
+          </div>
+        </td>
+        <td>
+          <div class="cell-stack">
+            <span><strong><%= row.validity_days %></strong> day<%= row.validity_days === 1 ? "" : "s" %></span>
+            <span class="muted"><%= formatTimezone(row.timezone) %></span>
+            <span class="muted">From <%= row.valid_from || "-" %></span>
+            <span class="muted">Until <%= row.valid_until || "-" %></span>
+          </div>
+        </td>
+        <td class="compact-purpose">
+          <div class="cell-stack">
+            <span><%= row.purpose %></span>
+            <% if (!managerView) { %><span class="muted">Created <%= row.created_at %></span><% } %>
+          </div>
+        </td>
+        <td class="certificate-file-cell">
+          <% if (row.signed_certificate) { %>
+            <div class="cell-stack">
+              <a href="/certificates/<%= row.id %>/download">Download certificate</a>
+              <details><summary>View certificate</summary><pre><%= row.signed_certificate %></pre></details>
+            </div>
+          <% } else { %>
+            <span class="muted">Not signed</span>
+          <% } %>
+        </td>
+        <% if (managerView) { %>
+          <td>
+            <% if (row.status === "pending") { %>
+              <div class="action-grid">
+                <form method="post" action="/manager/requests/<%= row.id %>/approve">
+                  <input type="text" name="manager_note" placeholder="Approval note" />
+                  <button type="submit">Approve</button>
+                </form>
+                <form method="post" action="/manager/requests/<%= row.id %>/reject">
+                  <input type="text" name="manager_note" placeholder="Reason for rejection" required />
+                  <button type="submit" class="danger-button">Reject</button>
+                </form>
+              </div>
+            <% } else { %>
+              <%= row.manager_note || "-" %>
+            <% } %>
+          </td>
+        <% } %>
+      </tr>
+    <% }) %>
+  </tbody>
+</table>

@@ -1,0 +1,24 @@
+<%- include("partials/header") %>
+<section class="login-shell">
+  <div class="login-card">
+    <p class="eyebrow">CA Management</p>
+    <h1>Sign in to manage SSH CA requests</h1>
+    <p class="intro">Sign in with your existing account or create a new one.</p>
+    <% if (error) { %><div class="error"><%= error %></div><% } %>
+    <form method="post" action="/login" class="stack">
+      <label>
+        <span>Email</span>
+        <input type="email" name="email" placeholder="name@company.com" autocomplete="email" required />
+      </label>
+      <label>
+        <span>Password</span>
+        <input type="password" name="password" placeholder="Enter your password" required />
+      </label>
+      <button type="submit">Login</button>
+    </form>
+    <div class="hint login-actions">
+      <a href="/register" class="button-link secondary-button login-secondary-action">Register new user</a>
+    </div>
+  </div>
+</section>
+<%- include("partials/footer") %>

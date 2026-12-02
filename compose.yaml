@@ -1,0 +1,21 @@
+services:
+  ca-management:
+    image: ca-management:${IMAGE_TAG:-latest}
+    build:
+      context: .
+    container_name: ca-management
+    restart: unless-stopped
+    ports:
+      - "${BIND_ADDRESS:-0.0.0.0}:${HOST_PORT:-8000}:8000"
+    volumes:
+      - ./data:/app/data
+      - ./backup:/app/backup
+    environment:
+      NODE_ENV: production
+      PORT: 8000
+      HOST: 0.0.0.0
+      # Set to "true" when users reach the app over HTTPS (reverse proxy / TLS).
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      # Optional: give the account "user" a default Jira login. Leave empty normally.
+      DEFAULT_USER_JIRA_EMAIL: ${DEFAULT_USER_JIRA_EMAIL:-}
+      DEFAULT_USER_JIRA_API_TOKEN: ${DEFAULT_USER_JIRA_API_TOKEN:-}

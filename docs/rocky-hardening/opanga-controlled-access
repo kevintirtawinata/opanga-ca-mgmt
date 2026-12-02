@@ -1,0 +1,35 @@
+# /etc/sudoers.d/opanga-controlled-access   (install root:root 0440)
+# Rocky Linux Privilege Hardening Proposal v2.2
+# Goal: guard against mistakes without locking anyone out. Root login is not changed.
+# Changes from v2.1:
+#   - cp/rm/chown/mkdir: opanga anywhere; opanga_operator only on /opt and /var.
+#   - DANGEROUS_SHELL_ESCAPE kept, marked as a reminder only.
+# Install with install-sudoers.sh (checks before going live, backs up, rolls back).
+Defaults use_pty
+Defaults logfile="/var/log/sudo.log"
+Defaults log_input,log_output
+Defaults secure_path="/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/bin"
+
+Cmnd_Alias OPANGA_COMMON = /usr/bin/journalctl, /usr/bin/vppctl, /usr/bin/mpcctl, /usr/sbin/lshw, /usr/sbin/ethtool, /usr/sbin/tcpdump
+Cmnd_Alias OPANGA_FILES = /usr/bin/cp, /usr/bin/rm, /usr/bin/chown, /usr/bin/mkdir
+# Change 1: operator file commands only when the target is under /opt or /var.
+# Catches typos like "rm -rf /etc"; does not catch a second path or "..".
+Cmnd_Alias OPANGA_FILES_GUARDED = \
+    /usr/bin/cp * /opt/*,    /usr/bin/cp * /var/*, \
+    /usr/bin/rm /opt/*,      /usr/bin/rm -* /opt/*, \
+    /usr/bin/rm /var/*,      /usr/bin/rm -* /var/*, \
+    /usr/bin/mkdir /opt/*,   /usr/bin/mkdir -p /opt/*, \
+    /usr/bin/mkdir /var/*,   /usr/bin/mkdir -p /var/*, \
+    /usr/bin/chown * /opt/*, /usr/bin/chown * /var/*
+Cmnd_Alias OPANGA_DOCKER_FULL = /usr/bin/docker
+Cmnd_Alias OPANGA_DOCKER_READONLY = /usr/bin/docker ps, /usr/bin/docker ps *, /usr/bin/docker logs *, /usr/bin/docker inspect *, /usr/bin/docker stats *, /usr/bin/docker images
+Cmnd_Alias OPANGA_SYSTEMCTL_FULL = /usr/bin/systemctl
+Cmnd_Alias OPANGA_SYSTEMCTL_STATUS = /usr/bin/systemctl status *
+Cmnd_Alias OPANGA_MLXCONFIG = /usr/bin/mlxconfig, /usr/bin/mlxconfig *
+# Reminder only: none of these are granted above, so the ! lines below change nothing.
+Cmnd_Alias DANGEROUS_SHELL_ESCAPE = /usr/bin/vi, /usr/bin/vim, /usr/bin/nano, /usr/bin/less, /usr/bin/more, /usr/bin/man, /usr/bin/find, /usr/bin/awk, /usr/bin/sed, /usr/bin/perl, /usr/bin/python, /usr/bin/python3, /usr/bin/bash, /usr/bin/sh, /bin/bash, /bin/sh
+
+opanga ALL=(root) NOPASSWD:NOEXEC: OPANGA_COMMON, OPANGA_FILES, OPANGA_SYSTEMCTL_FULL, OPANGA_DOCKER_FULL
+opanga_operator ALL=(root) NOPASSWD:NOEXEC: OPANGA_COMMON, OPANGA_FILES_GUARDED, OPANGA_SYSTEMCTL_STATUS, OPANGA_DOCKER_READONLY, OPANGA_MLXCONFIG
+opanga ALL=(root) !DANGEROUS_SHELL_ESCAPE
+opanga_operator ALL=(root) !DANGEROUS_SHELL_ESCAPE

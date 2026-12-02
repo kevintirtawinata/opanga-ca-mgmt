@@ -1,0 +1,138 @@
+<%- include("partials/header") %>
+<section class="panel">
+  <div class="panel-heading">
+    <div>
+      <p class="eyebrow">Customer</p>
+      <h2><%= heading %></h2>
+    </div>
+  </div>
+  <p class="intro"><%= description %></p>
+  <% if (jiraError) { %>
+    <div class="error">
+      <%= jiraError %>
+      <div class="hint"><a href="/jira-token">Update JIRA credentials</a></div>
+    </div>
+  <% } %>
+  <% if (!jiraError) { %>
+    <form method="get" action="/customers" class="filter-bar">
+      <label class="filter-search">
+        <span>Search</span>
+        <input type="search" name="q" value="<%= searchQuery || '' %>" placeholder="Type customer, key, status, or CA state" />
+      </label>
+      <label>
+        <span>Status</span>
+        <select name="status">
+          <option value="">All statuses</option>
+          <% statusOptions.forEach((status) => { %>
+            <option value="<%= status %>" <%= selectedStatus === status ? "selected" : "" %>><%= status %></option>
+          <% }) %>
+        </select>
+      </label>
+      <button type="submit">Apply Filter</button>
+      <% if (selectedStatus || searchQuery) { %><a href="/customers" class="button-link secondary-button">Clear</a><% } %>
+    </form>
+  <% } %>
+
+  <table>
+    <thead>
+      <tr>
+        <th>JIRA</th>
+        <th>Customer</th>
+        <th>Status</th>
+        <th>CA</th>
+        <th>Action</th>
+        <% if (managerView) { %><th>Secure Passwords</th><% } %>
+      </tr>
+    </thead>
+    <tbody>
+      <% if (!nestedCustomers.length) { %>
+        <tr><td colspan="<%= managerView ? 6 : 5 %>" class="empty">No customers found.</td></tr>
+      <% } %>
+      <% nestedCustomers.forEach((group) => { %>
+        <% const parent = group.parent; %>
+        <% const parentIsGroup = group.children.length > 0; %>
+        <tr class="nested-parent-row">
+          <td><strong><%= parent.key %></strong></td>
+          <td>
+            <div class="cell-stack">
+              <strong><%= parent.name %></strong>
+              <span class="muted"><%= parent.code %></span>
+            </div>
+          </td>
+          <td><span class="badge"><%= parent.status %></span></td>
+          <td>
+            <% if (parentIsGroup) { %>
+              <span class="muted"></span>
+            <% } else { %>
+              <span class="badge <%= parent.generatedCustomer ? '' : 'badge-alert' %>"><%= parent.ca_status %></span>
+            <% } %>
+          </td>
+          <td>
+            <% if (parentIsGroup) { %>
+              <span class="muted"></span>
+            <% } else if (parent.generatedCustomer) { %>
+              <a href="/customers/<%= parent.generatedCustomer.id %>/download" class="button-link secondary-button">Download CA</a>
+            <% } else { %>
+              <form method="post" action="/customers/<%= parent.key %>/generate-ca" class="inline-form">
+                <button type="submit">Generate CA</button>
+              </form>
+            <% } %>
+          </td>
+          <% if (managerView) { %>
+            <td>
+              <% if (parentIsGroup) { %>
+                <span class="muted"></span>
+              <% } else if (parent.generatedCustomer) { %>
+                <details>
+                  <summary>View secure passwords</summary>
+                  <pre>root: <%= parent.generatedCustomer.root_password %>
+opanga: <%= parent.generatedCustomer.opanga_password %>
+opanga_operator: <%= parent.generatedCustomer.opanga_operator_password %></pre>
+                </details>
+              <% } else { %>
+                <span class="muted">Available after CA generation</span>
+              <% } %>
+            </td>
+          <% } %>
+        </tr>
+        <% group.children.forEach((child) => { %>
+          <tr class="nested-child-row">
+            <td><span class="nested-connector"><%= parent.key %> &gt; <%= child.key %></span></td>
+            <td>
+              <div class="cell-stack">
+                <strong><%= child.name %></strong>
+                <span class="muted"><%= child.code %></span>
+              </div>
+            </td>
+            <td><span class="badge"><%= child.status %></span></td>
+            <td><span class="badge <%= child.generatedCustomer ? '' : 'badge-alert' %>"><%= child.ca_status %></span></td>
+            <td>
+              <% if (child.generatedCustomer) { %>
+                <a href="/customers/<%= child.generatedCustomer.id %>/download" class="button-link secondary-button">Download CA</a>
+              <% } else { %>
+                <form method="post" action="/customers/<%= child.key %>/generate-ca" class="inline-form">
+                  <button type="submit">Generate CA</button>
+                </form>
+              <% } %>
+            </td>
+            <% if (managerView) { %>
+              <td>
+                <% if (child.generatedCustomer) { %>
+                  <details>
+                    <summary>View secure passwords</summary>
+                    <pre>root: <%= child.generatedCustomer.root_password %>
+opanga: <%= child.generatedCustomer.opanga_password %>
+opanga_operator: <%= child.generatedCustomer.opanga_operator_password %></pre>
+                  </details>
+                <% } else { %>
+                  <span class="muted">Available after CA generation</span>
+                <% } %>
+              </td>
+            <% } %>
+          </tr>
+        <% }) %>
+      <% }) %>
+    </tbody>
+  </table>
+</section>
+<%- include("partials/footer") %>

@@ -1,0 +1,10 @@
+<%- include("partials/header") %>
+<section class="panel">
+  <div class="panel-heading"><h2>All SSH Certificate History</h2></div>
+  <%- include("partials/request_table", { rows: requests, managerView: true }) %>
+</section>
+<section class="panel">
+  <div class="panel-heading"><h2>All Customer Request History</h2></div>
+  <%- include("partials/customer_request_table", { rows: customerRequests, managerView: true }) %>
+</section>
+<%- include("partials/footer") %>

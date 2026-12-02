@@ -1,0 +1,10 @@
+<%- include("partials/header") %>
+<section class="panel">
+  <div class="panel-heading"><h2>Pending SSH Certificate Approvals</h2></div>
+  <%- include("partials/request_table", { rows: pendingRequests, managerView: true }) %>
+</section>
+<section class="panel">
+  <div class="panel-heading"><h2>Pending Customer Creation Approvals</h2></div>
+  <%- include("partials/customer_request_table", { rows: pendingCustomerRequests, managerView: true }) %>
+</section>
+<%- include("partials/footer") %>

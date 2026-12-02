@@ -1,0 +1,48 @@
+<%- include("partials/header") %>
+<section class="hero manager-hero">
+  <div>
+    <p class="eyebrow">Manager Tools</p>
+    <h1>Manage user roles</h1>
+    <p class="section-copy">Promote trusted users to manager or demote other managers when they no longer need administrative access.</p>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="section-head">
+    <div>
+      <p class="eyebrow">Accounts</p>
+      <h2>User role directory</h2>
+    </div>
+  </div>
+  <table>
+    <thead>
+      <tr><th>Email</th><th>Role</th><th>Created At</th><th>Action</th></tr>
+    </thead>
+    <tbody>
+      <% if (!users.length) { %>
+        <tr><td colspan="4" class="empty">No users found.</td></tr>
+      <% } %>
+      <% users.forEach((account) => { %>
+        <tr>
+          <td><strong><%= account.username %></strong></td>
+          <td><span class="inline-chip"><%= account.role %></span></td>
+          <td><%= account.created_at %></td>
+          <td>
+            <% if (account.role !== "manager") { %>
+              <form method="post" action="/manager/users/<%= account.id %>/promote" class="inline-form">
+                <button type="submit">Promote to manager</button>
+              </form>
+            <% } else if (account.id !== user.id) { %>
+              <form method="post" action="/manager/users/<%= account.id %>/demote" class="inline-form">
+                <button type="submit" class="secondary-button">Demote to user</button>
+              </form>
+            <% } else { %>
+              <span class="muted">Current account</span>
+            <% } %>
+          </td>
+        </tr>
+      <% }) %>
+    </tbody>
+  </table>
+</section>
+<%- include("partials/footer") %>

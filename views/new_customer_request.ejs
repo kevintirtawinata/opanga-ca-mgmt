@@ -1,0 +1,31 @@
+<%- include("partials/header") %>
+<section class="panel form-panel">
+  <div class="panel-heading">
+    <div>
+      <p class="eyebrow">Customer</p>
+      <h2>Manage Customer</h2>
+    </div>
+  </div>
+  <p class="intro">Users can request new customers. Only managers can approve the request and view the generated SSH CA Key details.</p>
+  <% if (error) { %><div class="error"><%= error %></div><% } %>
+  <form method="post" action="/customers/manage" class="stack">
+    <label>
+      <span>Customer Name</span>
+      <input type="text" name="requested_name" value="<%= values.requested_name || '' %>" placeholder="Customer display name" required />
+    </label>
+    <label>
+      <span>Customer Code</span>
+      <input type="text" name="requested_code" value="<%= values.requested_code || '' %>" placeholder="customer-code" required />
+    </label>
+    <label>
+      <span>Timezone</span>
+      <select name="requested_timezone" required>
+        <% timezoneOptions.forEach((option) => { %>
+          <option value="<%= option.value %>" <%= values.requested_timezone === option.value ? "selected" : "" %>><%= option.label %></option>
+        <% }) %>
+      </select>
+    </label>
+    <button type="submit">Submit Customer Request</button>
+  </form>
+</section>
+<%- include("partials/footer") %>

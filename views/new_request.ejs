@@ -1,0 +1,163 @@
+<%- include("partials/header") %>
+<section class="panel form-panel">
+  <div class="section-head">
+    <div>
+      <p class="eyebrow">Laptop Access</p>
+      <h2>Create SSH certificate request</h2>
+      <p class="section-copy">Choose the target access first, then decide whether to reuse a saved laptop key or paste a public key for this request.</p>
+    </div>
+    <span class="inline-chip">Certificate request</span>
+  </div>
+  <% if (error) { %><div class="error"><%= error %></div><% } %>
+  <form method="post" action="/requests/new" class="form-layout">
+    <div class="form-card">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">Scope</p>
+          <h2>Access target</h2>
+        </div>
+      </div>
+      <div class="field-grid">
+        <label>
+          <span>Customer</span>
+          <select name="customer_id" required>
+            <option value="">Select customer</option>
+            <% customers.forEach((customer) => { %>
+              <option value="<%= customer.id %>" <%= String(values.customer_id || "") === String(customer.id) ? "selected" : "" %>><%= customer.name %> (<%= customer.code %>)</option>
+            <% }) %>
+          </select>
+        </label>
+        <label>
+          <span>Certificate Principal</span>
+          <select name="certificate_principal" id="certificate_principal" required>
+            <% principalOptions.forEach((option) => { %>
+              <option value="<%= option.value %>" <%= values.certificate_principal === option.value ? "selected" : "" %>><%= option.label %></option>
+            <% }) %>
+          </select>
+        </label>
+        <label>
+          <span>Timezone</span>
+          <select name="timezone" required>
+            <% timezoneOptions.forEach((option) => { %>
+              <option value="<%= option.value %>" <%= values.timezone === option.value ? "selected" : "" %>><%= option.label %></option>
+            <% }) %>
+          </select>
+        </label>
+        <label>
+          <span>Valid From</span>
+          <input type="date" name="valid_from_date" value="<%= values.valid_from_date || '' %>" required />
+        </label>
+        <label id="opanga_validity_group">
+          <span>opanga Validity Length</span>
+          <input type="number" min="1" max="365" name="validity_days" value="<%= values.validity_days || 1 %>" />
+        </label>
+        <label id="operator_validity_group">
+          <span>opanga_operator Validity</span>
+          <select name="operator_validity_days">
+            <% operatorValidityOptions.forEach((option) => { %>
+              <option value="<%= option.value %>" <%= Number(values.operator_validity_days || 90) === option.value ? "selected" : "" %>><%= option.label %></option>
+            <% }) %>
+          </select>
+        </label>
+        <label class="full-width">
+          <span>Purpose</span>
+          <textarea name="purpose" rows="4" placeholder="Why do you need this SSH Certificate?" required><%= values.purpose || '' %></textarea>
+        </label>
+      </div>
+    </div>
+
+    <div class="form-card">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">Laptop Key</p>
+          <h2>SSH public key</h2>
+        </div>
+        <a href="/ssh-keys">Manage saved keys</a>
+      </div>
+      <div class="field-grid">
+        <label>
+          <span>SSH Key Source</span>
+          <select name="ssh_key_source" id="ssh_key_source" required>
+            <% if (savedKeys.length) { %>
+              <option value="saved" <%= values.ssh_key_source === "saved" ? "selected" : "" %>>Use saved SSH key</option>
+            <% } %>
+            <option value="new" <%= values.ssh_key_source === "new" ? "selected" : "" %>>Provide SSH key for this request</option>
+          </select>
+        </label>
+        <label id="saved_ssh_key_group">
+          <span>Saved SSH Key</span>
+          <select name="saved_ssh_key_id">
+            <option value="">Select saved SSH key</option>
+            <% savedKeys.forEach((savedKey) => { %>
+              <option value="<%= savedKey.id %>" <%= String(values.saved_ssh_key_id || "") === String(savedKey.id) ? "selected" : "" %>><%= savedKey.name %><%= savedKey.is_default ? " (default)" : "" %></option>
+            <% }) %>
+          </select>
+        </label>
+        <label id="ssh_key_name_group">
+          <span>Save As</span>
+          <input type="text" name="ssh_key_name" value="<%= values.ssh_key_name || '' %>" placeholder="Work laptop key" />
+        </label>
+        <label id="save_new_ssh_key_group">
+          <span>Save This SSH Key</span>
+          <select name="save_new_ssh_key">
+            <option value="0" <%= values.save_new_ssh_key ? "" : "selected" %>>Use once for this request</option>
+            <option value="1" <%= values.save_new_ssh_key ? "selected" : "" %>>Save to my account for later use</option>
+          </select>
+        </label>
+        <label id="ssh_public_key_group" class="full-width">
+          <span>SSH Public Key</span>
+          <textarea name="ssh_public_key" rows="6" placeholder="ssh-ed25519 AAAA..."><%= values.ssh_public_key || '' %></textarea>
+          <div class="helper-text">Paste the public key from the laptop you plan to use for SSH access.</div>
+        </label>
+      </div>
+    </div>
+
+    <div class="form-card">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">Approval</p>
+          <h2>Request handling</h2>
+        </div>
+      </div>
+      <div class="field-grid">
+        <label class="full-width">
+          <span>Emergency Auto Approve</span>
+          <select name="emergency_request" required>
+            <option value="0" <%= values.emergency_request ? "" : "selected" %>>Normal approval flow</option>
+            <option value="1" <%= values.emergency_request ? "selected" : "" %>>Emergency: auto approve certificate and notify manager</option>
+          </select>
+        </label>
+      </div>
+    </div>
+    <button type="submit">Submit</button>
+  </form>
+</section>
+<script>
+  (() => {
+    const principalField = document.getElementById("certificate_principal");
+    const opangaGroup = document.getElementById("opanga_validity_group");
+    const operatorGroup = document.getElementById("operator_validity_group");
+    const keySourceField = document.getElementById("ssh_key_source");
+    const savedKeyGroup = document.getElementById("saved_ssh_key_group");
+    const publicKeyGroup = document.getElementById("ssh_public_key_group");
+    const keyNameGroup = document.getElementById("ssh_key_name_group");
+    const saveKeyGroup = document.getElementById("save_new_ssh_key_group");
+    const syncValidityGroups = () => {
+      const isOperator = principalField.value === "opanga_operator";
+      opangaGroup.style.display = isOperator ? "none" : "block";
+      operatorGroup.style.display = isOperator ? "block" : "none";
+    };
+    const syncKeyGroups = () => {
+      const useSaved = keySourceField && keySourceField.value === "saved";
+      if (savedKeyGroup) savedKeyGroup.style.display = useSaved ? "block" : "none";
+      if (publicKeyGroup) publicKeyGroup.style.display = useSaved ? "none" : "block";
+      if (keyNameGroup) keyNameGroup.style.display = useSaved ? "none" : "block";
+      if (saveKeyGroup) saveKeyGroup.style.display = useSaved ? "none" : "block";
+    };
+    syncValidityGroups();
+    syncKeyGroups();
+    principalField.addEventListener("change", syncValidityGroups);
+    if (keySourceField) keySourceField.addEventListener("change", syncKeyGroups);
+  })();
+</script>
+<%- include("partials/footer") %>

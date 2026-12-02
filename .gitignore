@@ -1,0 +1,20 @@
+# Runtime data: database, CA private keys, session secret. Never commit.
+data/
+backup/
+*.json.bak
+
+# Build output
+dist/
+*.tar
+*.tar.gz
+
+# Dependencies and local junk
+node_modules/
+npm-debug.log*
+__pycache__/
+*.pyc
+.DS_Store
+.env
+
+# Leftovers
+docs/rocky-hardening/_to_delete/

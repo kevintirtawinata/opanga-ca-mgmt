@@ -1,0 +1,76 @@
+<%- include("partials/header") %>
+<section class="hero manager-hero">
+  <div>
+    <p class="eyebrow">Manager Tools</p>
+    <h1>Backup and restore CA management data</h1>
+    <p class="section-copy">Download a full JSON backup of users, saved SSH keys, customers, certificate history, and customer CA files. Restore is manager-only and replaces the current dataset; the current data is saved to the backup folder first.</p>
+  </div>
+</section>
+
+<section class="surface-grid">
+  <div class="panel">
+    <div class="section-head">
+      <div>
+        <p class="eyebrow">Backup</p>
+        <h2>Download full backup</h2>
+      </div>
+    </div>
+    <p class="section-copy">This export includes certificate history, customer requests, user SSH keys, customer credentials, and CA private/public key files encoded into JSON.</p>
+    <a href="/manager/backup/download" class="button-link">Download backup JSON</a>
+  </div>
+
+  <div class="panel">
+    <div class="section-head">
+      <div>
+        <p class="eyebrow">Reset</p>
+        <h2>Clear local entries</h2>
+      </div>
+    </div>
+    <p class="section-copy">Use the local script <code>node scripts/clear-all.js</code> on the server or workstation to wipe runtime data and reseed the app.</p>
+  </div>
+</section>
+
+<section class="panel form-panel">
+  <div class="section-head">
+    <div>
+      <p class="eyebrow">Restore</p>
+      <h2>Restore from backup JSON</h2>
+    </div>
+  </div>
+  <% if (error) { %><div class="error"><%= error %></div><% } %>
+  <form method="post" action="/manager/backup/restore" class="form-layout">
+    <div class="form-card">
+      <label>
+        <span>Backup file</span>
+        <input type="file" id="backup_file" accept=".json,application/json" />
+      </label>
+      <div class="helper-text">Choose a backup file downloaded from this tool or the original CA Management app, or paste the JSON below.</div>
+      <label>
+        <span>Backup JSON</span>
+        <textarea name="backup_payload" rows="18" placeholder='Paste the backup JSON here' required><%= values.backup_payload || '' %></textarea>
+      </label>
+      <div class="helper-text">Restore replaces the current users, customers, requests, SSH keys, and CA files with the backup contents.</div>
+    </div>
+    <button type="submit" class="danger-button">Restore backup</button>
+  </form>
+  <script>
+    (function () {
+      var input = document.getElementById("backup_file");
+      var textarea = document.querySelector('textarea[name="backup_payload"]');
+      var form = textarea.form;
+      input.addEventListener("change", function () {
+        var file = input.files && input.files[0];
+        if (!file) return;
+        var reader = new FileReader();
+        reader.onload = function () { textarea.value = String(reader.result || ""); };
+        reader.readAsText(file);
+      });
+      form.addEventListener("submit", function (event) {
+        if (!window.confirm("Restore replaces ALL current users, customers, requests and CA keys. A snapshot of the current data is saved first. Continue?")) {
+          event.preventDefault();
+        }
+      });
+    })();
+  </script>
+</section>
+<%- include("partials/footer") %>

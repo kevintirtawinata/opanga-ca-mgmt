@@ -1,0 +1,58 @@
+<%- include("partials/header") %>
+<section class="hero">
+  <div class="laptop-shell">
+    <div>
+      <p class="eyebrow">Laptop Access</p>
+      <h1>Request and reuse SSH access with less friction</h1>
+      <p class="section-copy">Keep your laptop keys saved, request customer access quickly, and focus on the certificates that are still valid.</p>
+    </div>
+    <div class="quick-stack">
+      <a href="/requests/new" class="quick-link">
+        <strong>New certificate request</strong>
+        <span>Start from a saved laptop key or paste one just for this request.</span>
+      </a>
+      <a href="/ssh-keys" class="quick-link">
+        <strong>Manage SSH keys</strong>
+        <span>Save the public keys you already use on your devices.</span>
+      </a>
+    </div>
+  </div>
+</section>
+<section class="metrics">
+  <div class="metric-card"><span>Total Requests</span><strong><%= metrics.total %></strong></div>
+  <div class="metric-card"><span>Pending</span><strong><%= metrics.pending %></strong></div>
+  <div class="metric-card"><span>Approved</span><strong><%= metrics.approved %></strong></div>
+  <div class="metric-card"><span>Still Valid</span><strong><%= metrics.active %></strong></div>
+</section>
+<section class="surface-grid">
+  <div class="panel">
+    <div class="section-head">
+      <div>
+        <p class="eyebrow">Now</p>
+        <h2>Active SSH certificates</h2>
+      </div>
+      <a href="/certificates/active">Open active list</a>
+    </div>
+    <%- include("partials/request_table", { rows: activeRequests, managerView: false }) %>
+  </div>
+</section>
+<section class="panel">
+  <div class="section-head">
+    <div>
+      <p class="eyebrow">History</p>
+      <h2>All SSH certificate requests</h2>
+    </div>
+    <a href="/certificates/all">Open full list</a>
+  </div>
+  <%- include("partials/request_table", { rows: requests, managerView: false }) %>
+</section>
+<section class="panel">
+  <div class="section-head">
+    <div>
+      <p class="eyebrow">Customer</p>
+      <h2>Your customer requests</h2>
+    </div>
+  </div>
+  <%- include("partials/customer_request_table", { rows: customerRequests, managerView: false }) %>
+</section>
+<%- include("partials/footer") %>

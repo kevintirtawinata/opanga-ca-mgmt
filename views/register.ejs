@@ -1,0 +1,40 @@
+<%- include("partials/header") %>
+<section class="login-shell">
+  <div class="login-card">
+    <p class="eyebrow">CA Management</p>
+    <h1>Create user account</h1>
+    <p class="intro">Create your account and connect it to JIRA with an API token. Manager accounts stay seeded for now.</p>
+    <% if (error) { %><div class="error"><%= error %></div><% } %>
+    <form method="post" action="/register" class="stack">
+      <label>
+        <span>Email</span>
+        <input type="email" name="jira_email" value="<%= values.jira_email || '' %>" placeholder="name@company.com" autocomplete="email" required />
+      </label>
+      <label>
+        <span>Password</span>
+        <input type="password" name="password" placeholder="Choose a password" required />
+      </label>
+      <label>
+        <span>Confirm Password</span>
+        <input type="password" name="confirm_password" placeholder="Repeat your password" required />
+      </label>
+      <label>
+        <span>JIRA API Token</span>
+        <input type="password" name="jira_api_token" placeholder="Paste your JIRA API token" autocomplete="off" required />
+      </label>
+      <label>
+        <span>Primary SSH Key Name</span>
+        <input type="text" name="ssh_key_name" value="<%= values.ssh_key_name || '' %>" placeholder="Laptop key" />
+      </label>
+      <label>
+        <span>Primary SSH Public Key</span>
+        <textarea name="ssh_public_key" rows="6" placeholder="ssh-ed25519 AAAA..." required><%= values.ssh_public_key || '' %></textarea>
+      </label>
+      <button type="submit">Register</button>
+    </form>
+    <div class="hint">
+      <a href="/login">Back to login</a>
+    </div>
+  </div>
+</section>
+<%- include("partials/footer") %>

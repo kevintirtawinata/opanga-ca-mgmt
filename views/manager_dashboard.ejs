@@ -1,0 +1,102 @@
+<%- include("partials/header") %>
+<% const dashboardUsers = typeof users !== "undefined" ? users : []; %>
+<section class="hero manager-hero">
+  <div>
+    <p class="eyebrow">Manager Console</p>
+    <h1>Approve and track SSH CA activity</h1>
+    <p>Review pending SSH Certificate requests, manage customer SSH CA Keys, and monitor the full request history across the system.</p>
+  </div>
+</section>
+<section class="metrics">
+  <div class="metric-card"><span>All Requests</span><strong><%= metrics.total %></strong></div>
+  <div class="metric-card"><span>Pending</span><strong><%= metrics.pending %></strong></div>
+  <div class="metric-card"><span>Approved</span><strong><%= metrics.approved %></strong></div>
+  <div class="metric-card"><span>Still Valid</span><strong><%= metrics.active %></strong></div>
+  <div class="metric-card"><span>Emergency</span><strong><%= metrics.emergency %></strong></div>
+  <div class="metric-card"><span>Approved By You</span><strong><%= metrics.approvedByMe %></strong></div>
+</section>
+<section class="panel">
+  <div class="panel-heading"><h2>Emergency Auto-Approved Notifications</h2></div>
+  <%- include("partials/request_table", { rows: emergencyNotifications, managerView: true }) %>
+</section>
+<section class="panel">
+  <div class="panel-heading"><h2>Pending SSH Certificate Approvals</h2><a href="/manager/requests">Open queue</a></div>
+  <%- include("partials/request_table", { rows: pendingRequests, managerView: true }) %>
+</section>
+<section class="panel">
+  <div class="panel-heading"><h2>Pending Customer Requests</h2></div>
+  <%- include("partials/customer_request_table", { rows: pendingCustomerRequests, managerView: true }) %>
+</section>
+<section class="panel">
+  <div class="panel-heading"><h2>User Roles</h2><a href="/manager/users">Manage users</a></div>
+  <table>
+    <thead>
+      <tr><th>Email</th><th>Role</th><th>Created At</th><th>Action</th></tr>
+    </thead>
+    <tbody>
+      <% if (!dashboardUsers.length) { %>
+        <tr><td colspan="4" class="empty">No users found.</td></tr>
+      <% } %>
+      <% dashboardUsers.forEach((account) => { %>
+        <tr>
+          <td><strong><%= account.username %></strong></td>
+          <td><span class="inline-chip"><%= account.role %></span></td>
+          <td><%= account.created_at %></td>
+          <td>
+            <% if (account.role !== "manager") { %>
+              <form method="post" action="/manager/users/<%= account.id %>/promote" class="inline-form">
+                <button type="submit" class="secondary-button">Promote to manager</button>
+              </form>
+            <% } else if (account.id !== user.id) { %>
+              <form method="post" action="/manager/users/<%= account.id %>/demote" class="inline-form">
+                <button type="submit" class="secondary-button">Demote to user</button>
+              </form>
+            <% } else { %>
+              <span class="muted">Current account</span>
+            <% } %>
+          </td>
+        </tr>
+      <% }) %>
+    </tbody>
+  </table>
+</section>
+<section class="panel">
+  <div class="panel-heading"><h2>Customer SSH CA Keys</h2></div>
+  <table>
+    <thead>
+      <tr><th>Customer</th><th>Code</th><th>Timezone</th><th>SSH CA Key</th><th>Secure Passwords</th><th>Download</th><th>Created At</th></tr>
+    </thead>
+    <tbody>
+      <% if (!customers.length) { %>
+        <tr><td colspan="7" class="empty">No customers yet.</td></tr>
+      <% } %>
+      <% customers.forEach((customer) => { %>
+        <tr>
+          <td><%= customer.name %></td>
+          <td><%= customer.code %></td>
+          <td><%= formatTimezone(customer.timezone) %></td>
+          <td><details><summary>View SSH CA Key</summary><pre><%= customer.ca_public_key %></pre></details></td>
+          <td>
+            <details>
+              <summary>View secure passwords</summary>
+              <pre>root: <%= customer.root_password %>
+opanga: <%= customer.opanga_password %>
+opanga_operator: <%= customer.opanga_operator_password %></pre>
+            </details>
+          </td>
+          <td><a href="/manager/customers/<%= customer.id %>/download">Download CA</a></td>
+          <td><%= customer.created_at %></td>
+        </tr>
+      <% }) %>
+    </tbody>
+  </table>
+</section>
+<section class="panel">
+  <div class="panel-heading"><h2>Recent SSH Certificate History</h2><a href="/manager/history">See all history</a></div>
+  <%- include("partials/request_table", { rows: recentRequests, managerView: true }) %>
+</section>
+<section class="panel">
+  <div class="panel-heading"><h2>Recent Customer Requests</h2></div>
+  <%- include("partials/customer_request_table", { rows: recentCustomerRequests, managerView: true }) %>
+</section>
+<%- include("partials/footer") %>

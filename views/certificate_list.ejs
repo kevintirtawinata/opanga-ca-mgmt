@@ -1,0 +1,39 @@
+<%- include("partials/header") %>
+<section class="panel">
+  <div class="section-head">
+    <div>
+      <p class="eyebrow">Certificate</p>
+      <h2><%= heading %></h2>
+      <p class="section-copy"><%= description %></p>
+    </div>
+    <% if (showLoginManual) { %>
+      <a href="/certificates/active/manual/download" class="button-link secondary-button">Download Login Manual</a>
+    <% } %>
+  </div>
+  <% if (filters) { %>
+    <form method="get" action="/certificates/company" class="filter-bar">
+      <label>
+        <span>Requester</span>
+        <select name="requester">
+          <option value="">All requesters</option>
+          <% filters.requesters.forEach((account) => { %>
+            <option value="<%= account.username %>" <%= filters.requester === account.username ? "selected" : "" %>><%= account.username %></option>
+          <% }) %>
+        </select>
+      </label>
+      <label>
+        <span>Customer</span>
+        <select name="customer">
+          <option value="">All customers</option>
+          <% filters.customers.forEach((customer) => { %>
+            <option value="<%= customer.id %>" <%= String(filters.customerId) === String(customer.id) ? "selected" : "" %>><%= customer.name %> (<%= customer.code %>)</option>
+          <% }) %>
+        </select>
+      </label>
+      <button type="submit">Apply Filter</button>
+      <a href="/certificates/company" class="button-link secondary-button">Clear</a>
+    </form>
+  <% } %>
+  <%- include("partials/request_table", { rows, managerView }) %>
+</section>
+<%- include("partials/footer") %>

@@ -1,0 +1,14 @@
+.git
+.gitignore
+node_modules
+npm-debug.log*
+data
+backup
+dist
+*.tar
+*.tar.gz
+__pycache__
+.DS_Store
+.env
+docs
+README*.md

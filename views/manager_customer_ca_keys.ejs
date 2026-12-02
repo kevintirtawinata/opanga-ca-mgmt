@@ -1,0 +1,47 @@
+<%- include("partials/header") %>
+<section class="hero manager-hero">
+  <div>
+    <p class="eyebrow">Customer</p>
+    <h1>Customer SSH CA keys</h1>
+    <p class="section-copy">Review each customer CA public key, secure passwords, and download the CA file from one dedicated manager page.</p>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="section-head">
+    <div>
+      <p class="eyebrow">Keys</p>
+      <h2>Issued customer CA records</h2>
+    </div>
+    <a href="/manager/customer-ca-keys/manual/download" class="button-link secondary-button">Download Rocky Linux Manual</a>
+  </div>
+  <table>
+    <thead>
+      <tr><th>Customer</th><th>Code</th><th>Timezone</th><th>SSH CA Key</th><th>Secure Passwords</th><th>Download</th><th>Created At</th></tr>
+    </thead>
+    <tbody>
+      <% if (!customers.length) { %>
+        <tr><td colspan="7" class="empty">No customers yet.</td></tr>
+      <% } %>
+      <% customers.forEach((customer) => { %>
+        <tr>
+          <td><%= customer.name %></td>
+          <td><%= customer.code %></td>
+          <td><%= formatTimezone(customer.timezone) %></td>
+          <td><details><summary>View SSH CA Key</summary><pre><%= customer.ca_public_key %></pre></details></td>
+          <td>
+            <details>
+              <summary>View secure passwords</summary>
+              <pre>root: <%= customer.root_password %>
+opanga: <%= customer.opanga_password %>
+opanga_operator: <%= customer.opanga_operator_password %></pre>
+            </details>
+          </td>
+          <td><a href="/manager/customers/<%= customer.id %>/download">Download CA</a></td>
+          <td><%= customer.created_at %></td>
+        </tr>
+      <% }) %>
+    </tbody>
+  </table>
+</section>
+<%- include("partials/footer") %>

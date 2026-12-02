@@ -1,0 +1,81 @@
+<%- include("partials/header") %>
+<section class="hero">
+  <div>
+    <p class="eyebrow">Laptop Keys</p>
+    <h1>Keep your SSH public keys organized</h1>
+    <p class="section-copy">Save the public keys from your laptops and workstations once, then reuse them when requesting access.</p>
+  </div>
+</section>
+
+<section class="surface-grid">
+  <div class="panel">
+    <div class="section-head">
+      <div>
+        <p class="eyebrow">Saved Keys</p>
+        <h2>Your SSH keys</h2>
+      </div>
+    </div>
+    <% if (error) { %><div class="error"><%= error %></div><% } %>
+    <table class="compact-table">
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Status</th>
+          <th>Public Key</th>
+          <th>Created At</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% if (!keys.length) { %>
+          <tr><td colspan="5" class="empty">No saved SSH keys yet.</td></tr>
+        <% } %>
+        <% keys.forEach((key) => { %>
+          <tr>
+            <td><strong><%= key.name %></strong></td>
+            <td><span class="inline-chip"><%= key.is_default ? "Default" : "Saved" %></span></td>
+            <td><details><summary>View public key</summary><pre><%= key.ssh_public_key %></pre></details></td>
+            <td><%= key.created_at %></td>
+            <td>
+              <% if (!key.is_default) { %>
+                <form method="post" action="/ssh-keys/<%= key.id %>/default" class="inline-form">
+                  <button type="submit" class="secondary-button">Set default</button>
+                </form>
+              <% } else { %>
+                <span class="muted">Current default</span>
+              <% } %>
+            </td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="panel">
+    <div class="section-head">
+      <div>
+        <p class="eyebrow">Add Key</p>
+        <h2>Save another public key</h2>
+      </div>
+    </div>
+    <form method="post" action="/ssh-keys" class="stack">
+      <label>
+        <span>Key Name</span>
+        <input type="text" name="name" value="<%= values.name || '' %>" placeholder="Laptop key" />
+      </label>
+      <label>
+        <span>SSH Public Key</span>
+        <textarea name="ssh_public_key" rows="6" placeholder="ssh-ed25519 AAAA..." required><%= values.ssh_public_key || '' %></textarea>
+      </label>
+      <label>
+        <span>Default Key</span>
+        <select name="make_default">
+          <option value="0" <%= values.make_default ? "" : "selected" %>>Keep current default</option>
+          <option value="1" <%= values.make_default ? "selected" : "" %>>Make this my default SSH key</option>
+        </select>
+      </label>
+      <button type="submit">Save SSH Key</button>
+    </form>
+  </div>
+</section>
+<%- include("partials/footer") %>

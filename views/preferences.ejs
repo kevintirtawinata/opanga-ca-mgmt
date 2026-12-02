@@ -1,0 +1,24 @@
+<%- include("partials/header") %>
+<section class="hero">
+  <div>
+    <p class="eyebrow">Account</p>
+    <h1>Timezone Preferences</h1>
+    <p>Choose the timezone selected by default when you create a certificate request.</p>
+  </div>
+</section>
+
+<section class="panel narrow-panel">
+  <% if (error) { %><div class="error"><%= error %></div><% } %>
+  <form method="post" action="/preferences" class="stack">
+    <label>
+      <span>Default timezone</span>
+      <select name="default_timezone" required>
+        <% timezoneOptions.forEach((option) => { %>
+          <option value="<%= option.value %>" <%= values.default_timezone === option.value ? "selected" : "" %>><%= option.label %></option>
+        <% }) %>
+      </select>
+    </label>
+    <button type="submit">Save Preferences</button>
+  </form>
+</section>
+<%- include("partials/footer") %>

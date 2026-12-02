@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title><%= title %></title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="page-shell">
+    <% const activePath = typeof currentPath === "string" ? currentPath : ""; %>
+    <% if (user) { %>
+      <div class="app-layout">
+        <aside class="sidebar">
+          <div class="sidebar-brand">
+            <p class="eyebrow">CA Management</p>
+            <strong><%= user.username %></strong>
+            <span class="role"><%= user.role %></span>
+          </div>
+          <nav class="sidebar-nav">
+            <div class="sidebar-group">
+              <div class="sidebar-group-title">Home</div>
+              <a href="/dashboard" class="<%= activePath === '/dashboard' ? 'active' : '' %>">Dashboard</a>
+            </div>
+            <div class="sidebar-group">
+              <div class="sidebar-group-title">Certificate</div>
+              <a href="/requests/new" class="<%= activePath === '/requests/new' ? 'active' : '' %>">Request Certificate</a>
+              <a href="/certificates/active" class="<%= activePath === '/certificates/active' ? 'active' : '' %>">Active Certificate</a>
+              <a href="/certificates/all" class="<%= activePath === '/certificates/all' ? 'active' : '' %>">History Certificate</a>
+              <% if (user.role === "manager") { %>
+                <a href="/certificates/company" class="<%= activePath === '/certificates/company' ? 'active' : '' %>">All Certificate</a>
+              <% } %>
+            </div>
+            <div class="sidebar-group">
+              <div class="sidebar-group-title">Customer</div>
+              <a href="/customers" class="<%= activePath === '/customers' || activePath === '/customers/nested' ? 'active' : '' %>">Customer List</a>
+              <% if (user.role === "manager") { %>
+                <a href="/manager/customer-ca-keys" class="<%= activePath === '/manager/customer-ca-keys' ? 'active' : '' %>">Customer SSH CA Keys</a>
+              <% } %>
+            </div>
+            <div class="sidebar-group">
+              <div class="sidebar-group-title">Integrations</div>
+              <a href="/ssh-keys" class="<%= activePath === '/ssh-keys' ? 'active' : '' %>">SSH Keys</a>
+              <a href="/jira-token" class="<%= activePath === '/jira-token' ? 'active' : '' %>">JIRA API Token</a>
+              <a href="/preferences" class="<%= activePath === '/preferences' ? 'active' : '' %>">Timezone Preferences</a>
+            </div>
+            <% if (user.role === "manager") { %>
+              <div class="sidebar-group">
+                <div class="sidebar-group-title">Approval</div>
+                <a href="/manager/requests" class="<%= activePath === '/manager/requests' ? 'active' : '' %>">Pending Approval</a>
+                <a href="/manager/history" class="<%= activePath === '/manager/history' ? 'active' : '' %>">Approval History</a>
+                <a href="/manager/users" class="<%= activePath === '/manager/users' ? 'active' : '' %>">User Roles</a>
+                <a href="/manager/backup" class="<%= activePath === '/manager/backup' ? 'active' : '' %>">Backup & Restore</a>
+              </div>
+            <% } %>
+          </nav>
+          <form method="post" action="/logout" class="sidebar-logout">
+            <button type="submit" class="secondary-button">Logout</button>
+          </form>
+        </aside>
+        <main class="content-area">
+    <% } %>
+    <% if (flash) { %>
+      <div class="flash"><%= flash %></div>
+    <% } %>

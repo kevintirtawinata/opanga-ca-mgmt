@@ -1,0 +1,64 @@
+<table>
+  <thead>
+    <tr>
+      <th>ID</th>
+      <% if (managerView) { %><th>Requester</th><% } %>
+      <th>Customer</th>
+      <th>Code</th>
+      <th>Timezone</th>
+      <th>Status</th>
+      <th>Created At</th>
+      <% if (managerView) { %><th>Action</th><% } %>
+    </tr>
+  </thead>
+  <tbody>
+    <% if (!rows.length) { %>
+      <tr><td colspan="<%= managerView ? 8 : 6 %>" class="empty">No records yet.</td></tr>
+    <% } %>
+    <% rows.forEach((row) => { %>
+      <tr>
+        <td>#<%= row.id %></td>
+        <% if (managerView) { %><td><%= row.requester_name %></td><% } %>
+        <td>
+          <%= row.requested_name %>
+          <% if (managerView && row.status === "approved" && row.ca_public_key) { %>
+            <details><summary>View SSH CA Key</summary><pre><%= row.ca_public_key %></pre></details>
+            <% if (row.root_password || row.opanga_password || row.opanga_operator_password) { %>
+              <details>
+                <summary>View secure passwords</summary>
+                <pre>root: <%= row.root_password %>
+opanga: <%= row.opanga_password %>
+opanga_operator: <%= row.opanga_operator_password %></pre>
+              </details>
+            <% } %>
+            <% if (row.customer_id) { %>
+              <div><a href="/manager/customers/<%= row.customer_id %>/download">Download CA</a></div>
+            <% } %>
+          <% } %>
+        </td>
+        <td><%= row.requested_code %></td>
+        <td><%= formatTimezone(row.requested_timezone) %></td>
+        <td><%= row.status %></td>
+        <td><%= row.created_at %></td>
+        <% if (managerView) { %>
+          <td>
+            <% if (row.status === "pending") { %>
+              <div class="action-grid">
+                <form method="post" action="/manager/customers/<%= row.id %>/approve">
+                  <input type="text" name="manager_note" placeholder="Approval note" />
+                  <button type="submit">Approve</button>
+                </form>
+                <form method="post" action="/manager/customers/<%= row.id %>/reject">
+                  <input type="text" name="manager_note" placeholder="Reason for rejection" required />
+                  <button type="submit" class="danger-button">Reject</button>
+                </form>
+              </div>
+            <% } else { %>
+              <%= row.manager_note || "-" %>
+            <% } %>
+          </td>
+        <% } %>
+      </tr>
+    <% }) %>
+  </tbody>
+</table>
