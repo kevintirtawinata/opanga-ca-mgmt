@@ -18,3 +18,7 @@ __pycache__/
 
 # Leftovers
 docs/rocky-hardening/_to_delete/
+
+# Server .env copies made before each update
+.env.*
+!.env.example
